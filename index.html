@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PianoiX</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif;
+            color: white;
+        }
+
+        .screen {
+            position: absolute; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.5s;
+        }
+
+        #splash-screen { background: #000; z-index: 100; }
+        #studio-logo {
+            width: 250px; opacity: 0; transform: scale(0.8);
+            animation: splashAnim 4s forwards;
+        }
+        @keyframes splashAnim {
+            20% { opacity: 1; transform: scale(1); }
+            80% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(1.2); }
+        }
+
+        #main-menu {
+            background: radial-gradient(circle at center, #1b2735 0%, #090a0f 100%);
+            transform: translateY(-100%);
+            z-index: 50;
+        }
+        #main-menu.active { transform: translateY(0); }
+
+        .menu-content h1 {
+            font-size: 4rem; margin-bottom: 30px; letter-spacing: 5px;
+            text-shadow: 0 0 20px #00d4ff;
+        }
+
+        .menu-btn {
+            padding: 15px 50px; margin: 10px; font-size: 1.2rem;
+            background: rgba(255, 255, 255, 0.1); border: 2px solid #00d4ff;
+            color: white; cursor: pointer; border-radius: 30px;
+            transition: 0.3s; width: 250px;
+        }
+        .menu-btn:active { background: #00d4ff; transform: scale(0.95); }
+
+        #back-btn { 
+            position: absolute; top: 10px; left: 10px; z-index: 100;
+            width: auto; padding: 8px 15px; font-size: 0.8rem;
+            background: rgba(0, 0, 0, 0.6); border: 1px solid #00d4ff;
+        }
+
+        /* Навигация пианино */
+        .nav-arrow {
+            position: absolute; bottom: 40%; width: 50px; height: 50px;
+            background: rgba(0, 212, 255, 0.3); border: 2px solid #00d4ff;
+            color: white; border-radius: 50%; font-size: 24px;
+            display: flex; align-items: center; justify-content: center;
+            z-index: 101; cursor: pointer; user-select: none;
+        }
+        #arrow-left { left: 10px; }
+        #arrow-right { right: 10px; }
+
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; justify-content: center;
+            align-items: center; z-index: 200; backdrop-filter: blur(5px);
+        }
+        .modal-content {
+            background: #1a1a2e; padding: 30px; border: 1px solid #00d4ff;
+            border-radius: 15px; text-align: center; min-width: 300px;
+        }
+        .setting-item { margin: 20px 0; display: flex; justify-content: space-between; align-items: center; }
+
+        #game-screen { background: #111; }
+        #piano-container {
+            width: 100%; height: 85%; background: #222;
+            overflow-x: auto; position: absolute; bottom: 0;
+            display: flex; scroll-behavior: smooth;
+        }
+        /* Скрываем скроллбар */
+        #piano-container::-webkit-scrollbar { display: none; }
+
+        .keyboard-wrapper { display: flex; position: relative; height: 100%; padding: 0 60px; }
+        
+        .key {
+            width: 50px; height: 100%; background: white; border: 1px solid #333;
+            border-radius: 0 0 5px 5px; position: relative; flex-shrink: 0;
+            cursor: pointer;
+        }
+        .key.black {
+            width: 34px; height: 60%; background: #000; border: none;
+            margin-left: -17px; margin-right: -17px; z-index: 2;
+            border-radius: 0 0 3px 3px;
+        }
+        .key.active { background: #00d4ff !important; transform: translateY(3px); }
+        .key.black.active { background: #008eb3 !important; }
+
+        #orientation-warning {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 1000; display: none;
+            flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        }
+        @media screen and (orientation: portrait) {
+            #orientation-warning { display: flex; }
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <audio id="bg-music" src="QuackBass.m4a" loop></audio>
+    <audio id="click-sound" src="click.mp3"></audio>
+
+    <div id="splash-screen" class="screen">
+        <img src="logo.jpg" id="studio-logo">
+    </div>
+
+    <div id="main-menu" class="screen">
+        <div class="menu-content">
+            <h1 id="txt-title">PianoiX</h1>
+            <button id="txt-play-btn" class="menu-btn" onclick="uiAction(); startGame()">ИГРАТЬ</button>
+            <br>
+            <button id="txt-settings-btn" class="menu-btn" onclick="uiAction(); toggleModal(true)">НАСТРОЙКИ</button>
+        </div>
+    </div>
+
+    <div id="settings-modal" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="txt-settings-title">Настройки</h2>
+            <div class="setting-item">
+                <span id="txt-lang-label">Язык:</span>
+                <select id="lang-select" onchange="changeLanguage()">
+                    <option value="ru">Русский</option>
+                    <option value="en">English</option>
+                    <option value="ua">Українська</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <span id="txt-music-label">Музыка:</span>
+                <input type="checkbox" id="music-toggle" checked onchange="toggleMusic(this.checked)">
+            </div>
+            <button id="txt-close-btn" class="menu-btn" style="width: 100%;" onclick="uiAction(); toggleModal(false)">ОК</button>
+        </div>
+    </div>
+
+    <div id="game-screen" class="screen hidden">
+        <button id="back-btn" class="menu-btn" onclick="uiAction(); goBack()">В МЕНЮ</button>
+        
+        <div id="arrow-left" class="nav-arrow" onmousedown="startScroll(-1)" onmouseup="stopScroll()" ontouchstart="startScroll(-1)" ontouchend="stopScroll()">←</div>
+        <div id="arrow-right" class="nav-arrow" onmousedown="startScroll(1)" onmouseup="stopScroll()" ontouchstart="startScroll(1)" ontouchend="stopScroll()">→</div>
+
+        <div id="piano-container">
+            <div class="keyboard-wrapper" id="piano-keyboard"></div>
+        </div>
+    </div>
+
+    <div id="orientation-warning">
+        <h2 id="txt-orient-title">🔄 Альбомный режим</h2>
+        <p id="txt-orient-desc">Переверните телефон для игры</p>
+    </div>
+
+    <script>
+        const sampler = new Tone.Sampler({
+            urls: { A0: "A0.mp3", C1: "C1.mp3", "D#1": "Ds1.mp3", "F#1": "Fs1.mp3", A1: "A1.mp3", C2: "C2.mp3", "D#2": "Ds2.mp3", "F#2": "Fs2.mp3", A2: "A2.mp3", C3: "C3.mp3", "D#3": "Ds3.mp3", "F#3": "Fs3.mp3", A3: "A3.mp3", C4: "C4.mp3", "D#4": "Ds4.mp3", "F#4": "Fs4.mp3", A4: "A4.mp3", C5: "C5.mp3", "D#5": "Ds5.mp3", "F#5": "Fs5.mp3", A5: "A5.mp3", C6: "C6.mp3", "D#6": "Ds6.mp3", "F#6": "Fs6.mp3", A6: "A6.mp3", C7: "C7.mp3", "D#7": "Ds7.mp3", "F#7": "Fs7.mp3", A7: "A7.mp3", C8: "C8.mp3" },
+            release: 1,
+            baseUrl: "https://tonejs.github.io/audio/salamander/"
+        }).toDestination();
+
+        const bgMusic = document.getElementById('bg-music');
+        const clickSound = document.getElementById('click-sound');
+        const mainMenu = document.getElementById('main-menu');
+        const musicToggle = document.getElementById('music-toggle');
+        const pianoContainer = document.getElementById('piano-container');
+
+        let scrollInterval;
+
+        window.onload = () => {
+            setTimeout(() => {
+                document.getElementById('splash-screen').classList.add('hidden');
+                mainMenu.classList.add('active');
+            }, 4000);
+        };
+
+        function uiAction() {
+            clickSound.currentTime = 0;
+            clickSound.play();
+            if (bgMusic.paused && musicToggle.checked && !mainMenu.classList.contains('hidden')) {
+                bgMusic.play().catch(()=>{});
+            }
+        }
+
+        function createPiano() {
+            const keyboard = document.getElementById('piano-keyboard');
+            if (keyboard.children.length > 0) return;
+            const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+            for (let i = 0; i < 88; i++) {
+                const key = document.createElement('div');
+                const noteIndex = (i + 9) % 12;
+                const octave = Math.floor((i + 9) / 12);
+                const noteName = notes[noteIndex] + octave;
+                key.className = `key ${notes[noteIndex].includes('#') ? 'black' : 'white'}`;
+                const press = (e) => { e.preventDefault(); key.classList.add('active'); Tone.start(); sampler.triggerAttack(noteName); };
+                const release = () => { key.classList.remove('active'); sampler.triggerRelease(noteName); };
+                key.addEventListener('touchstart', press); key.addEventListener('touchend', release);
+                key.addEventListener('mousedown', press); key.addEventListener('mouseup', release);
+                keyboard.appendChild(key);
+            }
+        }
+
+        function startScroll(dir) {
+            scrollInterval = setInterval(() => { pianoContainer.scrollLeft += dir * 10; }, 20);
+        }
+        function stopScroll() { clearInterval(scrollInterval); }
+
+        function startGame() {
+            bgMusic.pause();
+            mainMenu.classList.remove('active');
+            setTimeout(() => {
+                mainMenu.classList.add('hidden');
+                document.getElementById('game-screen').classList.remove('hidden');
+                createPiano();
+            }, 800);
+        }
+
+        function goBack() {
+            document.getElementById('game-screen').classList.add('hidden');
+            mainMenu.classList.remove('hidden');
+            setTimeout(() => {
+                mainMenu.classList.add('active');
+                if(musicToggle.checked) bgMusic.play().catch(()=>{});
+            }, 50);
+        }
+
+        function toggleModal(show) { document.getElementById('settings-modal').classList.toggle('hidden', !show); }
+        function toggleMusic(play) { play ? bgMusic.play() : bgMusic.pause(); }
+
+        function changeLanguage() {
+            const lang = document.getElementById('lang-select').value;
+            const d = {
+                ru: { title: "PianoiX", play: "ИГРАТЬ", sett: "НАСТРОЙКИ", stitle: "Настройки", lang: "Язык:", mus: "Музыка:", ok: "ОК", back: "В МЕНЮ", orT: "🔄 Альбомный режим", orD: "Переверните телефон для игры" },
+                en: { title: "PianoiX", play: "PLAY", sett: "SETTINGS", stitle: "Settings", lang: "Language:", mus: "Music:", ok: "OK", back: "MENU", orT: "🔄 Landscape Mode", orD: "Rotate your device to play" },
+                ua: { title: "PianoiX", play: "ГРАТИ", sett: "НАЛАШТУВАННЯ", stitle: "Налаштування", lang: "Мова:", mus: "Музика:", ok: "ОК", back: "В МЕНЮ", orT: "🔄 Альбомний режим", orD: "Переверніть телефон для гри" }
+            };
+            const curr = d[lang];
+            document.getElementById('txt-title').innerText = curr.title;
+            document.getElementById('txt-play-btn').innerText = curr.play;
+            document.getElementById('txt-settings-btn').innerText = curr.sett;
+            document.getElementById('txt-settings-title').innerText = curr.stitle;
+            document.getElementById('txt-lang-label').innerText = curr.lang;
+            document.getElementById('txt-music-label').innerText = curr.mus;
+            document.getElementById('txt-close-btn').innerText = curr.ok;
+            document.getElementById('back-btn').innerText = curr.back;
+            document.getElementById('txt-orient-title').innerText = curr.orT;
+            document.getElementById('txt-orient-desc').innerText = curr.orD;
+        }
+    </script>
+</body>
+</html>
+
